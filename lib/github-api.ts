@@ -11,6 +11,7 @@ const limiter = new Bottleneck({
   reservoirRefreshInterval: 60 * 60 * 1000, // 1 hour
 });
 
+const github = axios.create({ timeout: 15000 });
 const GITHUB_API_BASE = "https://api.github.com";
 
 interface RateLimitInfo {
@@ -126,7 +127,7 @@ async function rateLimitedGet<T>(
     await checkRateLimitBeforeRequest();
 
     try {
-      const response = await axios.get<T>(url, { headers });
+      const response = await github.get<T>(url, { headers });
 
       if (response.headers) {
         await checkAndHandleRateLimit(response.headers);
@@ -150,7 +151,7 @@ async function rateLimitedGet<T>(
           );
           await new Promise((resolve) => setTimeout(resolve, waitTime));
 
-          return axios.get<T>(url, { headers });
+          return github.get<T>(url, { headers });
         }
       }
 
@@ -188,6 +189,8 @@ export async function fetchUserRepos(username: string): Promise<GitHubRepo[]> {
   let hasMore = true;
 
   while (hasMore) {
+    if (page > 100)
+      throw new Error("GitHub repository pagination exceeded 100 pages");
     try {
       const response = await rateLimitedGet<GitHubRepo[]>(
         `${GITHUB_API_BASE}/users/${username}/repos?per_page=100&page=${page}&sort=updated`,
@@ -240,6 +243,8 @@ export async function fetchOrgRepos(org: string): Promise<GitHubRepo[]> {
   let hasMore = true;
 
   while (hasMore) {
+    if (page > 100)
+      throw new Error("GitHub repository pagination exceeded 100 pages");
     try {
       const response = await rateLimitedGet<GitHubRepo[]>(
         `${GITHUB_API_BASE}/orgs/${org}/repos?per_page=100&page=${page}&sort=updated`,
@@ -288,7 +293,7 @@ export async function fetchOrgRepos(org: string): Promise<GitHubRepo[]> {
 export async function checkRateLimitStatus(): Promise<RateLimitInfo | null> {
   try {
     const headers = getHeaders();
-    const response = await axios.get(`${GITHUB_API_BASE}/rate_limit`, {
+    const response = await github.get(`${GITHUB_API_BASE}/rate_limit`, {
       headers,
     });
     return extractRateLimitInfo(response.headers);

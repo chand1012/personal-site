@@ -30,8 +30,9 @@ export async function getLatestPosts(count = 3): Promise<BlogPost[]> {
     const response = await fetch(
       `${DEVTO_API_BASE}/articles?username=${DEVTO_USERNAME}&per_page=${count}`,
       {
+        signal: AbortSignal.timeout(8000),
         next: { revalidate: 3600 }, // Cache for 1 hour
-      }
+      },
     );
 
     if (!response.ok) {

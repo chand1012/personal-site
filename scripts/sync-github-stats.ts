@@ -17,7 +17,7 @@
 
 import { config } from "dotenv";
 import axios from "axios";
-import Redis from "ioredis";
+import { withRedis } from "../lib/redis";
 
 // Load environment variables from .env.local
 config({ path: ".env.local" });
@@ -25,8 +25,7 @@ config({ path: ".env.local" });
 const GITHUB_API_BASE = "https://api.github.com";
 const KEY_PREFIX = "github:stats:";
 
-// Initialize Redis client
-const redis = new Redis(process.env.REDIS_URI || "redis://localhost:6379");
+const github = axios.create({ timeout: 15000 });
 
 interface GitHubRepo {
   id: number;
@@ -92,7 +91,7 @@ function getHeaders(): Record<string, string> {
 async function fetchUserProfile(username: string): Promise<GitHubUser> {
   console.log(`[Sync] Fetching profile for ${username}...`);
   const headers = getHeaders();
-  const response = await axios.get<GitHubUser>(
+  const response = await github.get<GitHubUser>(
     `${GITHUB_API_BASE}/users/${username}`,
     { headers },
   );
@@ -107,7 +106,9 @@ async function fetchUserRepos(username: string): Promise<GitHubRepo[]> {
   let hasMore = true;
 
   while (hasMore) {
-    const response = await axios.get<GitHubRepo[]>(
+    if (page > 100)
+      throw new Error("GitHub repository pagination exceeded 100 pages");
+    const response = await github.get<GitHubRepo[]>(
       `${GITHUB_API_BASE}/users/${username}/repos?per_page=100&page=${page}&sort=updated`,
       { headers },
     );
@@ -134,8 +135,10 @@ async function fetchOrgRepos(org: string): Promise<GitHubRepo[]> {
   let hasMore = true;
 
   while (hasMore) {
+    if (page > 100)
+      throw new Error("GitHub repository pagination exceeded 100 pages");
     try {
-      const response = await axios.get<GitHubRepo[]>(
+      const response = await github.get<GitHubRepo[]>(
         `${GITHUB_API_BASE}/orgs/${org}/repos?per_page=100&page=${page}&sort=updated`,
         { headers },
       );
@@ -182,7 +185,7 @@ async function fetchStarredRepos(
   const headers = getHeaders();
 
   try {
-    const response = await axios.get<GitHubStarredRepo[]>(
+    const response = await github.get<GitHubStarredRepo[]>(
       `${GITHUB_API_BASE}/users/${username}/starred?per_page=${limit}&sort=starredAt&direction=desc`,
       { headers },
     );
@@ -235,7 +238,7 @@ async function saveToRedis(stats: GitHubStats): Promise<void> {
   const key = `${KEY_PREFIX}${stats.username}`;
   console.log(`[Sync] Saving stats to Redis key: ${key}...`);
 
-  await redis.set(key, JSON.stringify(stats));
+  await withRedis((redis) => redis.set(key, JSON.stringify(stats)));
   console.log(`[Sync] Stats saved successfully!`);
 }
 
@@ -335,9 +338,6 @@ async function main() {
     }
 
     process.exit(1);
-  } finally {
-    // Close Redis connection
-    await redis.quit();
   }
 }
 

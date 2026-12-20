@@ -69,3 +69,14 @@ Run the production server behind your existing reverse proxy and pass the
 variables above to the Node process. The public Turnstile key is embedded at
 build time, so rebuild after changing it; the secret and contact address are
 read by the route at runtime.
+
+## Runtime health and caching
+
+The Docker app process probes `/api/health` every 30 seconds. After three
+consecutive failures it restarts Next.js and leaves the GitHub sync process
+running. The endpoint returns 204 independently of Redis and Dev.to. Docker
+also reports its own health status. Plain `npm start` runs Next.js directly.
+
+The homepage revalidates on demand after 60 seconds. A build without Redis
+can initially serve fallback stats until the first successful regeneration
+after sync. Each OG route caches its two theme variants for five minutes.

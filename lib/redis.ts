@@ -1,50 +1,20 @@
 import Redis from "ioredis";
 
-const redisUri = process.env.REDIS_URI || "redis://localhost:6379";
-
-// Log connection info (mask password if present)
-const maskedUri = redisUri.replace(/:([^@]+)@/, ":***@");
-console.log(`[Redis] Connecting to: ${maskedUri}`);
-
-const redis = new Redis(redisUri, {
-  maxRetriesPerRequest: 3,
-  retryStrategy(times) {
-    const delay = Math.min(times * 200, 2000);
-    console.log(`[Redis] Retry attempt ${times}, waiting ${delay}ms`);
-    return delay;
-  },
-  reconnectOnError(err) {
-    console.log(`[Redis] Reconnect on error: ${err.message}`);
-    return true;
-  },
-});
-
-// Connection event listeners for debugging
-redis.on("connect", () => {
-  console.log("[Redis] Connected to server");
-});
-
-redis.on("ready", () => {
-  console.log("[Redis] Ready to accept commands");
-});
-
-redis.on("error", (err) => {
-  console.error("[Redis] Error:", err.message);
-  if (err.stack) {
-    console.error("[Redis] Stack:", err.stack);
+// Reads only happen on page/image regeneration. Close after each operation so
+// outages never leave a background reconnect loop or a queue of stale reads.
+export async function withRedis<T>(operation: (redis: Redis) => Promise<T>) {
+  const redis = new Redis(process.env.REDIS_URI || "redis://localhost:6379", {
+    lazyConnect: true,
+    connectTimeout: 2000,
+    commandTimeout: 3000,
+    maxRetriesPerRequest: 0,
+    retryStrategy: () => null,
+  });
+  // The caller handles the rejected command and logs the failure once.
+  redis.on("error", () => {});
+  try {
+    return await operation(redis);
+  } finally {
+    redis.disconnect();
   }
-});
-
-redis.on("close", () => {
-  console.log("[Redis] Connection closed");
-});
-
-redis.on("reconnecting", () => {
-  console.log("[Redis] Reconnecting...");
-});
-
-redis.on("end", () => {
-  console.log("[Redis] Connection ended");
-});
-
-export default redis;
+}

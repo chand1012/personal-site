@@ -1,6 +1,7 @@
 import { ImageResponse } from "@vercel/og";
 import { loadFonts } from "@/lib/og/fonts";
-import { colors, getThemeFromRequest } from "@/lib/og/theme";
+import { cachedImage } from "@/lib/og/cache";
+import { colors } from "@/lib/og/theme";
 import { OGBadge } from "@/lib/og/components";
 import { getLatestPosts } from "@/lib/devto";
 
@@ -10,6 +11,7 @@ export const runtime = "nodejs";
 function CalendarIcon({ color, size = 14 }: { color: string; size?: number }) {
   return (
     <svg
+      aria-hidden="true"
       width={size}
       height={size}
       viewBox="0 0 24 24"
@@ -29,6 +31,7 @@ function CalendarIcon({ color, size = 14 }: { color: string; size?: number }) {
 function ClockIcon({ color, size = 14 }: { color: string; size?: number }) {
   return (
     <svg
+      aria-hidden="true"
       width={size}
       height={size}
       viewBox="0 0 24 24"
@@ -55,8 +58,7 @@ function truncateTitle(title: string, maxChars = 90) {
   return `${title.slice(0, cutoff).trimEnd()}...`;
 }
 
-export async function GET(request: Request) {
-  const theme = getThemeFromRequest(request);
+export const GET = cachedImage(async (theme) => {
   const c = colors[theme];
   const fonts = await loadFonts();
 
@@ -306,4 +308,4 @@ export async function GET(request: Request) {
       })),
     },
   );
-}
+});

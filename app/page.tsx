@@ -7,6 +7,9 @@ import { Projects } from "@/components/projects";
 import { Blog } from "@/components/blog";
 import { Contact } from "@/components/contact";
 
+// Refresh promptly after the first runtime sync, even when built without Redis.
+export const revalidate = 60;
+
 export default function Home() {
   return (
     <main className="min-h-screen">

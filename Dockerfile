@@ -67,6 +67,7 @@ COPY Procfile ./
 
 # Copy sync scripts (including TypeScript source)
 COPY scripts ./scripts
+COPY lib/redis.ts ./lib/redis.ts
 RUN chmod +x ./scripts/*.sh
 
 # Create a non-root user for security with a valid shell
@@ -85,8 +86,8 @@ EXPOSE 3000
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
-# Sync endpoint should point to localhost since both run in same container
-ENV SYNC_ENDPOINT_URL=http://localhost:3000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD node scripts/healthcheck.mjs
 # Redis connection (override in production)
 ENV REDIS_URI=redis://localhost:6379
 
